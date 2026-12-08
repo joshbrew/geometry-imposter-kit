@@ -2,6 +2,11 @@
 
 Bake indexed or unindexed triangle geometry into a sprite atlas with object-space normals and coverage. The kit can run independently of the game.
 
+[Demo](https://geometry-imposter-kit.netlify.app/)
+
+<img width="2736" height="1774" alt="image" src="https://github.com/user-attachments/assets/cb9eeea5-f333-43a7-902c-d589ebe1d487" />
+
+
 ## API reference
 
 ```js
