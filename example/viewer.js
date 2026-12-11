@@ -6,7 +6,8 @@ import {Viewport} from '@babylonjs/core/Maths/math.viewport.js';
 import {Color4} from '@babylonjs/core/Maths/math.color.js';
 import {Mesh} from '@babylonjs/core/Meshes/mesh.js';
 import {RawTexture} from '@babylonjs/core/Materials/Textures/rawTexture.js';
-import {bakeGeometryImpostor,compactGeometryImpostorColumns,selectGeometryImpostorView,uploadGeometryImpostor} from '../src/geometryImpostor.js';
+import {bakeGeometryImpostor,compactGeometryImpostorColumns,selectGeometryImpostorView} from '../src/geometryImpostor.js';
+import {uploadGeometryImpostor} from '../src/babylonGeometry.js';
 import {createStoreZip,exportImpostorArchive,exportImpostorAtlas,impostorSheetCanvas} from '../src/exportImpostorAtlas.js';
 import {exampleModels} from './models.js';
 import {texturedExamples} from './exampleAssets.js';
@@ -125,13 +126,16 @@ function start() {
   function orbitToView(view) {
     if(!view)return;
     const modelUp=atlas.orientationAxes?.[1]??Vector3.UpReadOnly;
+    const direction=new Vector3(view.direction.x,view.direction.y,view.direction.z);
     // At a pole the model's up axis points along the sight line. Use the
     // baked screen-up vector so the pole tile and mesh have the same roll.
-    const up=Math.abs(Vector3.Dot(view.direction,modelUp))>.9999?view.up:modelUp;
+    const pole=Math.abs(direction.x*modelUp.x+direction.y*modelUp.y+direction.z*modelUp.z)>.9999;
+    const {x,y,z}=pole?view.up:modelUp;
+    const up=new Vector3(x,y,z);
     const upChanged=!camera.upVector.equalsWithEpsilon(up);
     if(upChanged){camera.upVector=up.clone();paired.upVector=up.clone();}
     camera.inertialAlphaOffset=camera.inertialBetaOffset=camera.inertialRadiusOffset=0;
-    const position=view.direction.scale(camera.radius);
+    const position=direction.scale(camera.radius);
     if(upChanged&&camera.position.equals(position))camera.rebuildAnglesAndRadius();
     else camera.setPosition(position);
   }

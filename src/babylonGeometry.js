@@ -1,5 +1,7 @@
 import {Matrix,Vector3} from '@babylonjs/core/Maths/math.vector.js';
 import {VertexData} from '@babylonjs/core/Meshes/mesh.vertexData.js';
+import {RawTexture} from '@babylonjs/core/Materials/Textures/rawTexture.js';
+import {Constants} from '@babylonjs/core/Engines/constants.js';
 import '@babylonjs/core/Engines/Extensions/engine.readTexture.js';
 
 async function readTexture(texture) {
@@ -82,4 +84,19 @@ export async function readBabylonImpostorGeometry(meshes) {
   }
   if(!parts.length)throw new Error('The model did not contain a triangle mesh');
   return {parts};
+}
+
+export function uploadGeometryImpostor(scene,{width,height,extent,albedo,normalMap,depthMap,emissiveMap,materialMap}) {
+  function upload(pixels) {
+    const texture = RawTexture.CreateRGBATexture(pixels, width, height, scene, false, false, Constants.TEXTURE_BILINEAR_SAMPLINGMODE);
+    texture.gammaSpace = false;
+    texture.wrapU = texture.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
+    return texture;
+  }
+  const layers=new Map(Object.entries({impostorAlbedo:albedo,impostorNormals:normalMap,
+    impostorDepth:depthMap,impostorEmissive:emissiveMap,impostorMaterials:materialMap})
+    .filter(([,pixels])=>pixels).map(([name,pixels])=>[name,upload(pixels)]));
+  return {extent, bind(material) {
+    for(const [name,texture] of layers)material.setTexture(name,texture);
+  }, dispose() {for(const texture of layers.values())texture.dispose();}};
 }

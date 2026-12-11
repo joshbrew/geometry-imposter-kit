@@ -1,17 +1,11 @@
 # Geometry Impostor Kit
 
-Bake triangle geometry into multi-view sprite sheets with albedo, coverage, object-space normals, and optional depth, emissive, and metallic/roughness maps. The kit can run independently of the game.
-
-[Demo](https://geometry-imposter-kit.netlify.app/)
-
-<img width="1968" height="1672" alt="image" src="https://github.com/user-attachments/assets/f861155d-4f66-4c28-a4e0-7d2122c5cbc4" />
-
+Bake triangle geometry into multi-view sprite sheets with albedo, coverage, object-space normals, and optional depth, emissive, and metallic/roughness maps. The library has no runtime dependencies.
 
 ## API reference
 
 ```js
-import {bakeGeometryImpostor} from 'geometry-impostor-kit';
-import {exportImpostorAtlas} from 'geometry-impostor-kit/export';
+import {bakeGeometryImpostor, exportImpostorAtlas} from 'geometry-impostor-kit';
 
 const atlas = bakeGeometryImpostor({positions, indices}, {
   tileSize: 64,
@@ -21,15 +15,23 @@ const atlas = bakeGeometryImpostor({positions, indices}, {
 const {albedo, normals, manifest} = await exportImpostorAtlas(atlas, {columns: 4});
 ```
 
-The baker accepts a Babylon mesh or flat arrays of `positions`, optional `indices`, optional `normals`, and optional `colors` with three or four components per vertex in the 0–1 range. Geometry is baked around the origin. Omit normals to compute them from the triangles. Use `includeAlbedo: false` for a normal-and-coverage atlas when instance tint supplies color. The bake runs on the CPU without rendering or DOM access. PNG export runs in a browser and returns blobs.
+The baker accepts flat arrays of `positions`, optional `indices`, optional `normals`, and optional `colors` with three or four components per vertex in the 0–1 range. Geometry is baked around the origin. Omit normals to compute them from the triangles. Use `includeAlbedo: false` for a normal-and-coverage atlas when instance tint supplies color. The bake runs on the CPU in Node.js or a browser. PNG and ZIP export use the browser's canvas and return blobs.
+
+### Browser builds
+
+Use `dist/geometry-impostor-kit.esm.js` with a module import, or load `dist/geometry-impostor-kit.js` with a classic script tag. Both have the same API.
+
+```html
+<script src="./geometry-impostor-kit.js"></script>
+<script>
+  const {bakeGeometryImpostor, exportImpostorAtlas} = GeometryImpostorKit;
+</script>
+```
 
 ### Bake textured geometry
 
 ```js
-import {readBabylonImpostorGeometry} from 'geometry-impostor-kit/babylon';
-
-const geometry = await readBabylonImpostorGeometry(meshes);
-const textured = bakeGeometryImpostor(geometry, {
+const textured = bakeGeometryImpostor({positions, indices, uvs, albedoTexture}, {
   tileSize: 96,
   viewCount: 62,
   includeDepth: true,
@@ -40,17 +42,29 @@ const {albedo, normals, depth, emissive, materials, manifest} =
   await exportImpostorAtlas(textured, {columns: 31});
 ```
 
-`readBabylonImpostorGeometry(meshes)` copies loaded meshes, their current transforms, and supported materials into `{parts}` in a common coordinate space. It samples the base color, emissive, and glTF-style metallic/roughness textures. Alpha-masked materials produce cutouts. Alpha-blended materials use a cutoff approximation, and the normals come from the mesh geometry.
-
 To supply textures directly, add `uvs` and any of `albedoTexture`, `emissiveTexture`, or `materialTexture` to a geometry part. Each texture takes `{width, height, pixels, uvs?, wrapU?, wrapV?}`. Supply RGBA8 bytes in row order with `v = 0` at the first row. Wrap modes are `0` for clamp, `1` for repeat (default), and `2` for mirror. `baseColor` and `emissive` multiply their texture colors. `roughness` and `metallic` multiply G and B in `materialTexture`. `alphaCutoff` tests the combined albedo alpha before a triangle writes to the depth buffer. Pass `{parts: [...]}` to bake several materials or meshes into the same sheet.
 
 The three additional outputs are opt-in in code. `exportImpostorAtlas` returns `null` for each disabled map. `exportImpostorArchive` writes the enabled PNGs and `manifest.json` into a ZIP.
 
-For Babylon rendering, `uploadGeometryImpostor` binds the baked buffers as linear textures. Use `selectGeometryImpostorView(x, y, z, atlas)` for CPU selection. For shaders, `IMPOSTOR_VIEW_GLSL` covers the default 26 views, and `IMPOSTOR_PROFILE_GLSL` supports all presets and custom bases. `geometry-impostor-kit/lod` provides a thin-instance partition with independent mesh-to-sprite and sprite-to-mesh thresholds in projected pixels.
+Use `selectGeometryImpostorView(x, y, z, atlas)` for CPU view selection. Its `direction`, `right`, and `up` vectors are plain `{x, y, z}` objects. For shaders, `IMPOSTOR_VIEW_GLSL` covers the default 26 views, and `IMPOSTOR_PROFILE_GLSL` supports all presets and custom bases.
+
+### Optional Babylon adapter
+
+Apps using Babylon can install `@babylonjs/core` and use the same adapter as the viewer.
+
+```js
+import {readBabylonImpostorGeometry, uploadGeometryImpostor} from 'geometry-impostor-kit/babylon';
+
+const geometry = await readBabylonImpostorGeometry(meshes);
+const gpuAtlas = uploadGeometryImpostor(scene, bakeGeometryImpostor(geometry));
+gpuAtlas.bind(material);
+```
+
+`readBabylonImpostorGeometry` copies loaded meshes and their transforms into `{parts}` in a common coordinate space. It samples base color, emissive, and glTF-style metallic/roughness textures. Alpha-masked materials produce cutouts. Alpha-blended materials use a cutoff approximation, and normals come from the mesh geometry. `uploadGeometryImpostor` binds the baked buffers as linear textures. `createThinInstanceImpostorLod`, also available from `geometry-impostor-kit/lod`, partitions thin instances with independent mesh-to-sprite and sprite-to-mesh thresholds in projected pixels.
 
 ## Run the viewer
 
-Run `npm install` and `npm run build` from the kit root, then open `dist/index.html` in your browser. The output is a single HTML file that works offline. The root `index.html` is the source page used by the build.
+Run `npm ci` and `npm run build` from the kit root with Node.js 22 or newer. Tinybuild writes both library bundles and `dist/index.html`. Open that HTML file to run the viewer offline. Its Babylon renderer and model loaders are bundled into the page. The root `index.html` is the source template. `npm pack` rebuilds and includes all three outputs.
 
 ## Use it in the app
 

@@ -1,8 +1,8 @@
-import {Constants} from '@babylonjs/core/Engines/constants.js';
+const CLAMP = 0, MIRROR = 2;
 
 function address(index,size,mode) {
-  if(mode===Constants.TEXTURE_CLAMP_ADDRESSMODE)return Math.max(0,Math.min(size-1,index));
-  const period=mode===Constants.TEXTURE_MIRROR_ADDRESSMODE?size*2:size;
+  if(mode===CLAMP)return Math.max(0,Math.min(size-1,index));
+  const period=mode===MIRROR?size*2:size;
   const wrapped=((index%period)+period)%period;
   return period===size?wrapped:Math.min(wrapped,period-1-wrapped);
 }

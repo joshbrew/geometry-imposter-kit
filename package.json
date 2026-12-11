@@ -3,13 +3,20 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Bake relightable multi-view impostor atlases from triangle geometry.",
+  "main": "./dist/geometry-impostor-kit.esm.js",
+  "unpkg": "./dist/geometry-impostor-kit.js",
+  "jsdelivr": "./dist/geometry-impostor-kit.js",
   "exports": {
-    ".": "./src/geometryImpostor.js",
+    ".": "./dist/geometry-impostor-kit.esm.js",
+    "./geometry-impostor-kit.js": "./dist/geometry-impostor-kit.js",
     "./babylon": "./src/babylonGeometry.js",
     "./export": "./src/exportImpostorAtlas.js",
     "./lod": "./src/thinInstanceImpostorLod.js"
   },
   "files": [
+    "dist/geometry-impostor-kit.esm.js",
+    "dist/geometry-impostor-kit.js",
+    "dist/index.html",
     "src",
     "example",
     "scripts",
@@ -18,14 +25,18 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node scripts/buildExample.mjs"
+    "build": "node scripts/build.mjs",
+    "prepack": "npm run build"
   },
   "peerDependencies": {
     "@babylonjs/core": "^8.44.1"
   },
+  "peerDependenciesMeta": {
+    "@babylonjs/core": {"optional": true}
+  },
   "devDependencies": {
     "@babylonjs/core": "8.44.1",
     "@babylonjs/loaders": "8.44.1",
-    "esbuild": "^0.28.0"
+    "tinybuild": "1.2.1"
   }
 }

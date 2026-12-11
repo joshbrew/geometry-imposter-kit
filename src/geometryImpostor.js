@@ -1,10 +1,15 @@
-import {Vector3} from '@babylonjs/core/Maths/math.vector.js';
-import {RawTexture} from '@babylonjs/core/Materials/Textures/rawTexture.js';
-import {Constants} from '@babylonjs/core/Engines/constants.js';
-import {VertexData} from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import {makeImpostorTextureSampler} from './impostorTexture.js';
 
-const POLE_UP = new Vector3(0, 0, 1);
+const vector = (x,y,z) => ({x,y,z});
+const components = ({x,y,z}) => [x,y,z];
+const cross = (a,b) => vector(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
+const dot = (a,b) => a.x*b.x+a.y*b.y+a.z*b.z;
+function normalize({x,y,z}) {
+  const length = Math.sqrt(x*x+y*y+z*z)||1;
+  return vector(x/length,y/length,z/length);
+}
+
+const UP = vector(0,1,0), POLE_UP = vector(0,0,1);
 export const IMPOSTOR_VIEW_COUNT = 26;
 const profiles=new Map([
   [8,8,1,Math.PI/4,false],
@@ -19,10 +24,10 @@ const profiles=new Map([
     const views=Array.from({length:count},(_,index)=>{
       const column=index%columns,row=Math.floor(index/columns);
       const yaw=column*yawStep,pitch=(row-mid)*pitchStep;
-      const direction=row===bands ? new Vector3(0,column?1:-1,0) :
-        new Vector3(Math.cos(yaw)*Math.cos(pitch),Math.sin(pitch),Math.sin(yaw)*Math.cos(pitch));
-      const right=Vector3.Cross(Math.abs(direction.y)>.99?POLE_UP:Vector3.UpReadOnly,direction).normalize();
-      return {index,column,row,direction,right,up:Vector3.Cross(direction,right)};
+      const direction=row===bands ? vector(0,column?1:-1,0) :
+        vector(Math.cos(yaw)*Math.cos(pitch),Math.sin(pitch),Math.sin(yaw)*Math.cos(pitch));
+      const right=normalize(cross(Math.abs(direction.y)>.99?POLE_UP:UP,direction));
+      return {index,column,row,direction,right,up:cross(direction,right)};
     });
     return [count,{columns,bands,pitchStep,poles,yawStep,mid,views,rows:Math.ceil(count/columns)}];
   }));
@@ -40,17 +45,17 @@ function getOrientation(orientation) {
   if(!firstView||!up||firstView.length!==3||up.length!==3||![...firstView,...up].every(Number.isFinite)) {
     throw new Error('Provide finite XYZ vectors for the first view and up direction');
   }
-  const x=Vector3.FromArray(firstView).normalize(),inputUp=Vector3.FromArray(up).normalize();
-  const z=Vector3.Cross(x,inputUp);
-  if(z.lengthSquared()<1e-9)throw new Error('The first view and up direction must be independent');
-  z.normalize();
-  return [x,Vector3.Cross(z,x),z];
+  const x=normalize(vector(...firstView)),inputUp=normalize(vector(...up));
+  const normal=cross(x,inputUp);
+  if(dot(normal,normal)<1e-9)throw new Error('The first view and up direction must be independent');
+  const z=normalize(normal);
+  return [x,cross(z,x),z];
 }
 
 function orientViews(views,axes) {
   if(!axes)return views;
   const [x,y,z]=axes;
-  const rotate=v=>new Vector3(x.x*v.x+y.x*v.y+z.x*v.z,x.y*v.x+y.y*v.y+z.y*v.z,x.z*v.x+y.z*v.y+z.z*v.z);
+  const rotate=v=>vector(x.x*v.x+y.x*v.y+z.x*v.z,x.y*v.x+y.y*v.y+z.y*v.z,x.z*v.x+y.z*v.y+z.z*v.z);
   return views.map(view=>({...view,direction:rotate(view.direction),right:rotate(view.right),up:rotate(view.up)}));
 }
 
@@ -74,7 +79,7 @@ export function geometryImpostorManifest({width,height,tileSize,extent,radius,vi
   const columns=width/tileSize,rows=height/tileSize;
   const profile=getProfile(viewCount), frames=views??profile.views;
   return {version:1, width, height, tileSize, columns, rows, extent, radius, viewCount, origin:[0,0,0],
-    orientation:orientationAxes?{firstView:orientationAxes[0].asArray(),up:orientationAxes[1].asArray()}:{firstView:[1,0,0],up:[0,1,0]},
+    orientation:orientationAxes?{firstView:components(orientationAxes[0]),up:components(orientationAxes[1])}:{firstView:[1,0,0],up:[0,1,0]},
     selection:{azimuthDivisions:profile.columns,elevationBands:profile.bands,elevationStepRadians:profile.pitchStep,poles:profile.poles},
     imageOrigin:'top-left', imageRows:'Exported PNG rows run top to bottom. Flip them on GPU upload for the baked UV convention.',
     normalEncoding:'RGB = object-space normal * 0.5 + 0.5. A = coverage. Decode as 2 * RGB - A before normalization.',
@@ -83,7 +88,7 @@ export function geometryImpostorManifest({width,height,tileSize,extent,radius,vi
     ...(materialMap?{materialEncoding:'G = roughness, B = metallic, A = coverage. Read as linear data.'}:{}),
     views:frames.map(({index,direction,right,up})=>({index,
       rect:[index%columns*tileSize,height-(Math.floor(index/columns)+1)*tileSize,tileSize,tileSize],
-      direction:direction.asArray(),right:right.asArray(),up:up.asArray()}))};
+      direction:components(direction),right:components(right),up:components(up)}))};
 }
 
 export function compactGeometryImpostorColumns(viewCount) {
@@ -116,8 +121,25 @@ export function packGeometryImpostor(atlas, columns=compactGeometryImpostorColum
     depthMap:pack(atlas.depthMap),emissiveMap:pack(atlas.emissiveMap),materialMap:pack(atlas.materialMap)};
 }
 
-// Orthographic depth rasterization from the source mesh. Alpha stores the
-// silhouette, while RGB stores unlit color or an encoded object-space normal.
+function computeVertexNormals(positions,indices,rightHanded) {
+  const normals=new Float32Array(positions.length),sign=rightHanded?-1:1;
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+    const ab=vector(positions[a]-positions[b],positions[a+1]-positions[b+1],positions[a+2]-positions[b+2]);
+    const cb=vector(positions[c]-positions[b],positions[c+1]-positions[b+1],positions[c+2]-positions[b+2]);
+    const {x,y,z}=normalize(cross(ab,cb));
+    for(let j=i;j<i+3;j++){
+      const offset=indices[j]*3;
+      normals[offset]+=sign*x;normals[offset+1]+=sign*y;normals[offset+2]+=sign*z;
+    }
+  }
+  for(let i=0;i<normals.length;i+=3){
+    const {x,y,z}=normalize(vector(normals[i],normals[i+1],normals[i+2]));
+    normals[i]=x;normals[i+1]=y;normals[i+2]=z;
+  }
+  return normals;
+}
+
 function prepareGeometry(source,includeAlbedo,includeEmissive,includeMaterials) {
   const geometry = source.getVerticesData ? {
     positions:source.getVerticesData('position'), indices:source.getIndices(), normals:source.getVerticesData('normal'),
@@ -128,9 +150,8 @@ function prepareGeometry(source,includeAlbedo,includeEmissive,includeMaterials) 
   const count = positions.length / 3;
   const indices = geometry.indices?.length ? geometry.indices : Uint32Array.from({length:count}, (_, i) => i);
   if (indices.length % 3 || !indices.every(i=>Number.isInteger(i)&&i>=0&&i<count)) throw new Error('Provide complete triangles with valid indices');
-  const normals = geometry.normals ?? new Float32Array(positions.length);
-  if (!geometry.normals) VertexData.ComputeNormals(positions,indices,normals,{useRightHandedSystem:geometry.useRightHandedSystem===true});
-  else if (normals.length!==positions.length||!normals.every(Number.isFinite)) throw new Error('Provide one finite XYZ normal per vertex');
+  const normals = geometry.normals??computeVertexNormals(positions,indices,geometry.useRightHandedSystem===true);
+  if (geometry.normals&&(normals.length!==positions.length||!normals.every(Number.isFinite))) throw new Error('Provide one finite XYZ normal per vertex');
   const colors = includeAlbedo||geometry.alphaCutoff!=null ? geometry.colors : null;
   const colorStride = colors ? colors.length / count : 0;
   if (colors && (colorStride!==3&&colorStride!==4 || !colors.every(Number.isFinite))) throw new Error('Provide one RGB or RGBA color per vertex');
@@ -146,6 +167,8 @@ function prepareGeometry(source,includeAlbedo,includeEmissive,includeMaterials) 
 
 const encode=value=>Math.round(Math.max(0,Math.min(1,value))*255);
 
+// Orthographic depth rasterization from the source mesh. Alpha stores the
+// silhouette, while RGB stores unlit color or an encoded object-space normal.
 export function bakeGeometryImpostor(source,{tileSize=48,includeAlbedo=true,includeDepth=false,includeEmissive=false,
   includeMaterials=false,viewCount=IMPOSTOR_VIEW_COUNT,orientation}={}) {
   if (!Number.isInteger(tileSize) || tileSize < 8) throw new RangeError('Impostor tiles require at least 8 pixels per side');
@@ -245,21 +268,6 @@ export function bakeGeometryImpostor(source,{tileSize=48,includeAlbedo=true,incl
     }
   }
   return {width,height,tileSize,extent,radius,albedo,normalMap,depthMap,emissiveMap,materialMap,viewCount,orientationAxes,views};
-}
-
-export function uploadGeometryImpostor(scene,{width,height,extent,albedo,normalMap,depthMap,emissiveMap,materialMap}) {
-  function upload(pixels) {
-    const texture = RawTexture.CreateRGBATexture(pixels, width, height, scene, false, false, Constants.TEXTURE_BILINEAR_SAMPLINGMODE);
-    texture.gammaSpace = false;
-    texture.wrapU = texture.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
-    return texture;
-  }
-  const layers=new Map(Object.entries({impostorAlbedo:albedo,impostorNormals:normalMap,
-    impostorDepth:depthMap,impostorEmissive:emissiveMap,impostorMaterials:materialMap})
-    .filter(([,pixels])=>pixels).map(([name,pixels])=>[name,upload(pixels)]));
-  return {extent, bind(material) {
-    for(const [name,texture] of layers)material.setTexture(name,texture);
-  }, dispose() {for(const texture of layers.values())texture.dispose();}};
 }
 
 export const IMPOSTOR_SAMPLERS = ['impostorAlbedo', 'impostorNormals'];
