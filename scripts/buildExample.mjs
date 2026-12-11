@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 
 const root = new URL('../',import.meta.url);
 const {outputFiles:[bundle]} = await build({entryPoints:[fileURLToPath(new URL('example/viewer.js',root))],
-  bundle:true,write:false,format:'iife',minify:true});
+  bundle:true,write:false,format:'iife',minify:true,loader:{'.glb':'binary','.obj':'text','.mtl':'text','.png':'binary'}});
 const template = await readFile(new URL('index.html',root),'utf8');
 const entry = '<script type="module" src="./example/viewer.js"></script>';
 if (!template.includes(entry)) throw new Error('Viewer module entry is missing from index.html');

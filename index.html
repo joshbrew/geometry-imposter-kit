@@ -10,6 +10,8 @@
   h2{font-size:20px;letter-spacing:-.02em;margin:0}p{margin:.4rem 0 0;color:var(--dim)}
   header{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:23px}
   .controls,.exports{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .outputs{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;margin:0 0 12px;color:var(--dim)}
+  .outputs input,.depth-preview input{accent-color:var(--accent)}.depth-preview{white-space:nowrap}
   button,select,.file,input[type=number]{border:1px solid #496052;border-radius:5px;background:#232d29;color:#eaf4e5;min-height:38px;padding:7px 12px;font:inherit;cursor:pointer}
   input[type=number]{width:72px;padding-inline:8px;cursor:text}.resolution{display:flex;align-items:center;gap:7px;color:var(--dim)}
   button:hover:not(:disabled),.file:hover,select:hover{background:#324437}button:disabled{opacity:.45;cursor:default}
@@ -27,19 +29,30 @@
   .light{display:flex;align-items:center;gap:10px;white-space:nowrap}input[type=range]{accent-color:var(--accent);width:132px}
   #status{min-height:1.5em;margin:4px 0;color:var(--accent)}#status[data-error=true]{color:#ffb19d}
   .atlas{border-top:1px solid var(--line);padding-top:18px}.atlas header{margin-bottom:13px}
-  .sheets{display:grid;grid-template-columns:1fr 1fr;gap:14px}.sheet{overflow:hidden;min-width:0;border:1px solid var(--line);border-radius:6px;background:#191f23}
-  .sheet h3{margin:0;padding:8px 12px;font-size:14px;font-weight:600;border-bottom:1px solid var(--line)}
-  .atlas-image{image-rendering:pixelated;display:block;width:100%;height:auto;background:repeating-conic-gradient(#222a2f 0% 25%,#1a2125 0% 50%) 0% 0% / 16px 16px}
+  .sheets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:14px}.sheet{overflow:hidden;min-width:0;border:1px solid var(--line);border-radius:6px;background:#191f23}
+  .sheet h3{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:8px 12px;font-size:14px;font-weight:600;border-bottom:1px solid var(--line)}
+  .sheet button{min-height:28px;padding:3px 9px;font-size:12px}
+  .atlas-image{image-rendering:pixelated;display:block;width:100%;height:auto;cursor:pointer;background:repeating-conic-gradient(#222a2f 0% 25%,#1a2125 0% 50%) 0% 0% / 16px 16px}
+  .atlas-image:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  @media(max-width:950px){.sheets{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media(max-width:620px){.sheets{grid-template-columns:1fr}.view-label{font-size:11px;top:8px}.left{left:8px}.right{left:calc(50% + 8px)}}
 </style>
 <main>
   <header>
     <div><h1>Geometry Impostor Kit</h1><p>Orbit a mesh and inspect the baked view selected for its sprite.</p></div>
     <div class="controls">
-      <select id="views" aria-label="Orientation count"><option value="8">8 turntable views</option><option value="26" selected>26 surrounding views</option><option value="62">62 detailed views</option></select>
+      <select id="views" aria-label="Orientation count">
+        <option value="8">8 turntable views</option>
+        <option value="26" selected>26 surrounding views</option>
+        <option value="62">62 detailed views</option>
+        <option value="114">114 views · 22.5° steps</option>
+        <option value="182">182 views · 18° steps</option>
+        <option value="255">255 views · highest detail</option>
+      </select>
       <label class="resolution">Pixels per sprite <input id="size" type="number" min="8" max="256" step="1" value="48"></label>
       <select id="sample" aria-label="Example geometry"></select>
-      <label class="file">Load geometry<input id="file" type="file" accept=".obj,.json"></label>
+      <button id="download-sample" hidden>Download example</button>
+      <label class="file">Load model<input id="file" type="file" multiple accept=".glb,.gltf,.obj,.stl,.json,.bin,.mtl,.png,.jpg,.jpeg,.webp"></label>
     </div>
   </header>
   <section class="stage" id="drop" aria-label="Side-by-side orbit preview">
@@ -47,13 +60,24 @@
     <p class="view-label left">Source geometry</p>
     <p class="view-label right" id="view">Generated sprite</p>
   </section>
-  <div class="interaction"><span>Drag to orbit · Scroll to zoom · Drop an OBJ or geometry JSON file</span><div class="controls"><button id="first" disabled>Set first view</button><button id="reset-first" disabled>Reset orientation</button><button id="snap" disabled>Snap to baked view</button><label class="light">Light angle <input id="light" type="range" min="0" max="360" value="42"></label></div></div>
+  <div class="interaction"><span>Drag to orbit · Scroll to zoom · Drop a model and its texture files</span><div class="controls"><button id="first" disabled>Set first view</button><button id="reset-first" disabled>Reset orientation</button><button id="snap" disabled>Snap to baked view</button><label class="light">Light angle <input id="light" type="range" min="0" max="360" value="42"></label><label class="depth-preview" title="Orbit between baked views to compare depth parallax with a flat sprite"><input id="depth-preview" type="checkbox" disabled> Depth parallax</label></div></div>
   <section class="atlas">
     <header>
-      <div><h2>Sprite sheets</h2><p id="status" role="status">Loading the example…</p></div>
-      <div class="exports"><select id="export-layout" aria-label="Export atlas layout"><option value="packed">Two rows · 13 × 2</option><option value="angular">Angle grid · 8 × 4</option></select><button data-export="archive" disabled>Export ZIP</button><button data-export="albedo" disabled>Albedo PNG</button><button data-export="normals" disabled>Normals PNG</button><button data-export="manifest" disabled>Metadata JSON</button></div>
+      <div><h2>Sprite sheets</h2><p>Click a tile to jump to its baked view.</p><p id="status" role="status">Loading the example…</p></div>
+      <div class="exports"><select id="export-layout" aria-label="Export atlas layout"><option value="packed">Compact grid · 13 × 2</option><option value="angular">Angle grid · 8 × 4</option></select><button data-export="archive" disabled>Export ZIP</button><button data-export="manifest" disabled>Metadata JSON</button></div>
     </header>
-    <div class="sheets"><section class="sheet" id="albedo"><h3>Albedo and coverage</h3></section><section class="sheet" id="normals"><h3>Object-space normals</h3></section></div>
+    <div class="outputs" role="group" aria-label="Optional outputs">
+      <label><input id="depth-output" type="checkbox" checked> Depth</label>
+      <label><input id="emissive-output" type="checkbox" checked> Emissive</label>
+      <label><input id="materials-output" type="checkbox" checked> Metallic / roughness</label>
+    </div>
+    <div class="sheets">
+      <section class="sheet" id="albedo"><h3>Albedo and coverage <button data-export="albedo" aria-label="Download albedo PNG" disabled>PNG</button></h3></section>
+      <section class="sheet" id="normals"><h3>Object-space normals <button data-export="normals" aria-label="Download normals PNG" disabled>PNG</button></h3></section>
+      <section class="sheet" id="depth" hidden><h3>Depth <button data-export="depth" aria-label="Download depth PNG" disabled>PNG</button></h3></section>
+      <section class="sheet" id="emissive" hidden><h3>Emissive <button data-export="emissive" aria-label="Download emissive PNG" disabled>PNG</button></h3></section>
+      <section class="sheet" id="materials" hidden><h3>Metallic / roughness <button data-export="materials" aria-label="Download metallic and roughness PNG" disabled>PNG</button></h3></section>
+    </div>
   </section>
 </main>
 <script type="module" src="./example/viewer.js"></script>

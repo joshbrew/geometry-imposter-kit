@@ -5,11 +5,27 @@
   "description": "Bake relightable multi-view impostor atlases from triangle geometry.",
   "exports": {
     ".": "./src/geometryImpostor.js",
+    "./babylon": "./src/babylonGeometry.js",
     "./export": "./src/exportImpostorAtlas.js",
     "./lod": "./src/thinInstanceImpostorLod.js"
   },
-  "files": ["src", "example", "scripts", "index.html", "netlify.toml", "README.md"],
-  "scripts": {"build": "node scripts/buildExample.mjs"},
-  "peerDependencies": {"@babylonjs/core": "^8.44.1"},
-  "devDependencies": {"@babylonjs/core": "8.44.1", "esbuild": "^0.28.0"}
+  "files": [
+    "src",
+    "example",
+    "scripts",
+    "index.html",
+    "netlify.toml",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node scripts/buildExample.mjs"
+  },
+  "peerDependencies": {
+    "@babylonjs/core": "^8.44.1"
+  },
+  "devDependencies": {
+    "@babylonjs/core": "8.44.1",
+    "@babylonjs/loaders": "8.44.1",
+    "esbuild": "^0.28.0"
+  }
 }

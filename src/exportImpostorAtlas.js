@@ -14,13 +14,20 @@ export function impostorSheetCanvas(pixels, width, height) {
 
 export async function exportImpostorAtlas(source, {origin=[0,0,0],columns=source.width/source.tileSize}={}) {
   const atlas=packGeometryImpostor(source,columns);
-  const {width,height,albedo,normalMap} = atlas;
-  const png = pixels => new Promise((resolve,reject) => {
-    impostorSheetCanvas(pixels,width,height).toBlob(blob=>blob?resolve(blob):reject(new Error('PNG export failed')),'image/png');
-  });
-  const [color,normals] = await Promise.all([albedo?png(albedo):null,png(normalMap)]);
+  const {width,height} = atlas;
+  const maps={albedo:atlas.albedo,normals:atlas.normalMap,depth:atlas.depthMap,emissive:atlas.emissiveMap,materials:atlas.materialMap};
+  const files={};
+  for(const [name,pixels] of Object.entries(maps)){
+    files[name]=pixels?await new Promise((resolve,reject)=>{
+      const canvas=impostorSheetCanvas(pixels,width,height);
+      canvas.toBlob(blob=>{
+        canvas.width=canvas.height=0;
+        blob?resolve(blob):reject(new Error('PNG export failed'));
+      },'image/png');
+    }):null;
+  }
   const manifest={...geometryImpostorManifest(atlas),origin};
-  return {albedo:color,normals,manifest:new Blob([JSON.stringify(manifest,null,2)],{type:'application/json'})};
+  return {...files,manifest:new Blob([JSON.stringify(manifest,null,2)],{type:'application/json'})};
 }
 
 const crcTable=Uint32Array.from({length:256},(_,i)=>{
@@ -28,10 +35,13 @@ const crcTable=Uint32Array.from({length:256},(_,i)=>{
   return i;
 });
 
-// Store the PNGs as-is. They already carry their own compression.
 export async function exportImpostorArchive(atlas,options) {
-  const {albedo,normals,manifest}=await exportImpostorAtlas(atlas,options);
-  const files=[['albedo.png',albedo],['normals.png',normals],['manifest.json',manifest]];
+  const files=Object.entries(await exportImpostorAtlas(atlas,options)).map(([name,blob])=>[`${name}.${name==='manifest'?'json':'png'}`,blob]);
+  return createStoreZip(files);
+}
+
+// Store PNGs and other already compressed assets without recompressing.
+export async function createStoreZip(files) {
   const local=[],central=[], encoder=new TextEncoder();
   let offset=0,centralSize=0;
   for(const [name,blob] of files) {
